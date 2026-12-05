@@ -11,6 +11,16 @@ Przesyłanie plików między PSP i Androidem przez Wi-Fi oraz eksperymentalne po
 3. Uruchom nową wersję w **Gra → Memory Stick**.
 4. Wybierz **Aktualizacje → Test HTTPS z GitHub**.
 
+## Wgrywanie save’ów (0.7.0)
+
+Zaktualizuj EBOOT na PSP i APK na Androidzie. W telefonie wybierz **Memory Stick → Wgraj save → Wybierz ZIP**. APK używa tego samego klucza co 0.6.0, więc można je zaktualizować bez odinstalowania.
+
+Spakuj **oryginalny folder zapisu**, np. `ULES00001DATA/PARAM.SFO`, `ULES00001DATA/DATA.BIN` i pozostałe pliki. Obsługiwana jest też struktura `PSP/SAVEDATA/ULES00001DATA/...`. Telefon automatycznie zachowa nazwę folderu i prześle go do `PSP/SAVEDATA/ULES00001DATA/`. Nie wybieraj opcji „Wgraj aplikację” dla save’ów.
+
+W ZIP-ie musi być dokładnie jeden `PARAM.SFO` w folderze; paczka zawierająca same pliki na wierzchu albo kilka save’ów zostanie odrzucona. **Istniejące zapisy nie są nadpisywane** — ta wersja importuje tylko zapis, którego folderu jeszcze nie ma na PSP. Nie zmieniaj nazwy folderu, aby obejść ten warunek; gra może takiego zapisu nie rozpoznać.
+
+Przesyłane są wszystkie pliki i podfoldery zapisu. Limity i sprawdzanie CRC są takie same jak dla paczek homebrew. `PARAM.SFO` otrzymuje docelową nazwę dopiero po odebraniu i sprawdzeniu wszystkich plików. Przerwane transfery są sprzątane; po utracie zasilania może być potrzebne usunięcie niepełnego folderu przez USB. Poprawny transfer i podstawowe sprawdzenie nagłówka SFO nie potwierdzają zgodności zapisu z grą.
+
 ## Instalowanie homebrew z ZIP (0.6.0)
 
 Zainstaluj zarówno nowy EBOOT na PSP, jak i `PSP-Link.apk` na Androidzie. W telefonie wybierz **Memory Stick → Wgraj aplikację**, wpisz nazwę **nowego** folderu i wybierz plik PBP lub ZIP. Po komunikacie sukcesu zamknij PSP Link i uruchom aplikację w **Gra → Memory Stick**.
@@ -54,7 +64,7 @@ python3 tools/make_release.py
 
 `psp/ui/cacert.pem` zawiera publiczne certyfikaty CA z curl.se; nie zawiera kluczy prywatnych. Generator osadza je i czcionkę w EBOOT, aby nie wymagał dodatkowych plików.
 
-Workflow buduje PSP, uruchamia testy (również Java ZIP → odbiornik PSP na komputerze) i publikuje `EBOOT.PBP`, `psplink-update.txt` oraz przygotowane wcześniej APK z `downloads/`. APK 0.6.0 zbudowano lokalnie z tych źródeł za pomocą Android SDK Platform 35 i Build Tools 35.0.0, Java 21. Przed kolejnym wydaniem zwiększ `CURRENT_VERSION` w `psp/update_format.h`. Opublikowane wersje nie są nadpisywane.
+Workflow buduje PSP, uruchamia testy (również Java ZIP → odbiornik PSP na komputerze) i publikuje `EBOOT.PBP`, `psplink-update.txt` oraz przygotowane wcześniej APK z `downloads/`. APK 0.7.0 zbudowano lokalnie z tych źródeł za pomocą Android SDK Platform 35 i Build Tools 35.0.0, Java 21. Przed kolejnym wydaniem zwiększ `CURRENT_VERSION` w `psp/update_format.h`. Opublikowane wersje nie są nadpisywane.
 
 ## Testy
 

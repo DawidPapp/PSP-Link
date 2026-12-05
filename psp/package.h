@@ -51,7 +51,7 @@ static bool package_remove(const char *path, unsigned depth)
     if (sceIoRmdir(path)<0) ok=false;
     return ok;
 }
-static bool package_check(const char *path, unsigned size, uint32_t expected, bool boot)
+static bool package_check(const char *path, unsigned size, uint32_t expected, int marker)
 {
     SceIoStat st;
     if (sceIoGetstat(path,&st)<0 || !FIO_S_ISREG(st.st_mode) || st.st_size!=size) return false;
@@ -62,20 +62,23 @@ static bool package_check(const char *path, unsigned size, uint32_t expected, bo
     while (left && ok) {
         unsigned n=left<sizeof(b)?left:sizeof(b);
         int got=sceIoRead(f,b,n);
-        if (got!=(int)n || (first && boot && !pbp_header(b,size))) { ok=false; break; }
+        if (got!=(int)n || (first && marker==1 && !pbp_header(b,size)) ||
+            (first && marker==2 && (size<20 || memcmp(b,"\0PSF",4)))) { ok=false; break; }
         crc=crc32(crc,b,n); left-=n; first=false;
     }
     if (sceIoClose(f)<0) ok=false;
-    return ok && crc==expected && (!boot || size>=40);
+    return ok && crc==expected && (!marker || size>=(marker==2?20u:40u));
 }
-static void upload_package(int fd, const char *name, unsigned left)
+static void upload_package(int fd, const char *name, unsigned left, bool save)
 {
-    char root[sizeof(GAME)+40], path[320], temporary[128], bootpath[128];
-    snprintf(root,sizeof(root),GAME "%s",name);
+    char root[64], path[320], temporary[256], bootpath[256];
+    const char *marker=save?"PARAM.SFO":"EBOOT.PBP";
+    if (save) sceIoMkdir(SAVEDATA,0777);
+    snprintf(root,sizeof(root),"%s%s",save?SAVEDATA:GAME,name);
     snprintf(temporary,sizeof(temporary),"%s/PSPLINK.TMP",root);
-    snprintf(bootpath,sizeof(bootpath),"%s/EBOOT.PBP",root);
+    snprintf(bootpath,sizeof(bootpath),"%s/%s",root,marker);
     SceIoStat st;
-    if (sceIoGetstat(root,&st)>=0) { reply(fd,"ERR Folder juz istnieje. Wybierz inna nazwe\n"); return; }
+    if (sceIoGetstat(root,&st)>=0) { reply(fd,save?"ERR Save juz istnieje. Zachowano oryginal, brak nadpisywania\n":"ERR Folder juz istnieje. Wybierz inna nazwe\n"); return; }
     /* Track names to reject case aliases even on hosts with case-sensitive disks. */
     char (*names)[PACKAGE_PATH+1]=calloc(PACKAGE_ENTRIES,sizeof(*names));
     unsigned char *types=calloc(PACKAGE_ENTRIES,1);
@@ -103,8 +106,8 @@ static void upload_package(int fd, const char *name, unsigned left)
                 !strncmp(names[i],names[j],slash-names[i]) && types[j]==1) parent_ok=true;
         }
         if (!ok || !parent_ok) {ok=false;break;}
-        bool boot=!strcasecmp(names[i],"EBOOT.PBP");
-        if (boot && (type || have_boot || size<40)) {ok=false;break;}
+        bool boot=!strcasecmp(names[i],marker);
+        if (boot && (type || have_boot || size<(save?20u:40u))) {ok=false;break;}
         snprintf(path,sizeof(path),"%s/%s",root,names[i]);
         if (type) { if (sceIoMkdir(path,0777)<0) ok=false; continue; }
         const char *target=boot?temporary:path;
@@ -125,12 +128,12 @@ static void upload_package(int fd, const char *name, unsigned left)
             sum=crc32(sum,b,n);remaining-=n;
         }
         if (sceIoClose(f)<0) ok=false;
-        if (ok && (sum!=crc || !package_check(target,size,crc,boot))) ok=false;
+        if (ok && (sum!=crc || !package_check(target,size,crc,boot?(save?2:1):0))) ok=false;
         if (ok && boot) {have_boot=true;boot_size=size;boot_crc=crc;}
     }
     if (ok && (!have_boot || left)) ok=false;
-    /* Publish EBOOT only after the entire tree has arrived and passed readback. */
-    if (ok) ok=sceIoRename(temporary,bootpath)>=0 && package_check(bootpath,boot_size,boot_crc,true);
+    /* Publish EBOOT / PARAM.SFO only after the entire tree has arrived and passed readback. */
+    if (ok) ok=sceIoRename(temporary,bootpath)>=0 && package_check(bootpath,boot_size,boot_crc,save?2:1);
     if (!ok) {
         if (!package_remove(root,0)) error="ERR Instalacja nieudana. Usun niepelny folder przez USB\n";
         reply(fd,error);

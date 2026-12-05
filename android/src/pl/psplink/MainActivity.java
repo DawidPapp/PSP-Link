@@ -15,7 +15,7 @@ import java.util.ArrayList;
 import java.util.concurrent.*;
 
 public final class MainActivity extends Activity {
-    private static final int LIMIT = 1024 * 1024, PICK = 1, SAVE = 2, PICK_APP = 3;
+    private static final int LIMIT = 1024 * 1024, PICK = 1, SAVE = 2, PICK_APP = 3, PICK_SAVE = 4;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private XmbView xmb;
     private String address = "", pin = "", uploadName = "test.txt", pendingDownload;
@@ -40,6 +40,7 @@ public final class MainActivity extends Activity {
             public void refresh() { MainActivity.this.refresh(); }
             public void upload() { uploadDialog(); }
             public void install() { appDialog(); }
+            public void uploadSave() { saveDialog(); }
             public void download(String name) {
                 if (busy) return;
                 pendingDownload = name;
@@ -187,20 +188,32 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
 
-    private void uploadApp(Uri uri) {
+    private void saveDialog() {
         if (busy) return;
-        final String folder = appFolder;
-        if (!AppPackage.validFolder(folder)) return;
+        if (!validHost(address) || !pin.matches("\\d{6}")) { connectionDialog(); return; }
+        new android.app.AlertDialog.Builder(this).setTitle("Wgraj save do SAVEDATA")
+            .setMessage("Wybierz ZIP zawierający jeden oryginalny folder save’a z PARAM.SFO i pozostałymi plikami. " +
+                "Nazwa folderu zostanie zachowana. Istniejące save’y nie są nadpisywane. Wymaga PSP Link 0.7.0.")
+            .setNegativeButton("Anuluj", null)
+            .setPositiveButton("Wybierz ZIP", (dialog, which) -> picker(Intent.ACTION_OPEN_DOCUMENT, PICK_SAVE, null)).show();
+    }
+
+    private void uploadApp(Uri uri, boolean save) {
+        if (busy) return;
+        final String chosenFolder = appFolder;
+        if (!save && !AppPackage.validFolder(chosenFolder)) return;
         setBusy(true);
-        xmb.setStatus("Sprawdzanie PBP lub ZIP…");
+        xmb.setStatus(save ? "Sprawdzanie ZIP-a z save’em…" : "Sprawdzanie PBP lub ZIP…");
         worker.execute(() -> {
             File temp = null;
             try {
                 temp = File.createTempFile("psplink-", ".package", getCacheDir());
                 final boolean zip;
+                final String folder;
                 try (InputStream source = getContentResolver().openInputStream(uri)) {
                     if (source == null) throw new IOException("Brak dostępu do pliku.");
-                    zip = ZipPackage.prepare(source, temp);
+                    if (save) { folder = ZipPackage.prepareSave(source, temp); zip = true; }
+                    else { folder = chosenFolder; zip = ZipPackage.prepare(source, temp); }
                 }
                 final File prepared = temp;
                 runOnUiThread(() -> {
@@ -208,7 +221,7 @@ public final class MainActivity extends Activity {
                     setBusy(false);
                     connect((in, out, code) -> {
                         long size = prepared.length();
-                        send(out, code + (zip ? " PKG " : " APP ") + folder + " " + size + "\n");
+                        send(out, code + (save ? " SAVE " : zip ? " PKG " : " APP ") + folder + " " + size + "\n");
                         expect(in, "GO");
                         try (InputStream source = new FileInputStream(prepared)) {
                             byte[] buffer = new byte[16384];
@@ -227,7 +240,8 @@ public final class MainActivity extends Activity {
                             out.flush();
                         }
                         expect(in, "OK");
-                        transfer("Wgrano " + folder, "Zapisano PSP/GAME/" + folder +
+                        transfer("Wgrano " + folder, save ? "Zapisano PSP/SAVEDATA/" + folder +
+                            "/. Zapis znajdziesz w Narzędziu zapisanych danych na PSP." : "Zapisano PSP/GAME/" + folder +
                             "/. Zamknij PSP Link i otwórz Gra → Memory Stick.");
                     }, () -> prepared.delete());
                 });
@@ -375,8 +389,8 @@ public final class MainActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
-        if (request == PICK_APP) {
-            uploadApp(uri);
+        if (request == PICK_APP || request == PICK_SAVE) {
+            uploadApp(uri, request == PICK_SAVE);
         } else if (request == PICK) {
             String name = uploadName;
             if (!validName(name)) {

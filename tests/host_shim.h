@@ -15,6 +15,7 @@
 #include <zlib.h>
 #define ROOT "Transfer/"
 #define GAME "GAME/"
+#define SAVEDATA "SAVEDATA/"
 #define PART ROOT ".incoming"
 enum {LIMIT=1024*1024, APP_LIMIT=32*1024*1024};
 typedef int SceUID;

@@ -18,6 +18,7 @@ public final class XmbView extends FrameLayout {
         void refresh();
         void upload();
         void install();
+        void uploadSave();
         void download(String name);
     }
 
@@ -222,6 +223,7 @@ public final class XmbView extends FrameLayout {
                  actions::refresh, true);
         } else if (category == 1) {
             item(1, "Wgraj aplikację", "PBP lub ZIP → PSP/GAME", actions::install, true);
+            item(5, "Wgraj save", "ZIP → PSP/SAVEDATA · bez nadpisywania", actions::uploadSave, true);
             item(4, "Wyślij plik", "Wybierz dokument .txt z telefonu", actions::upload, true);
             item(3, "Odśwież", "Wczytaj pliki tekstowe w folderze Transfer", actions::refresh, true);
             caption("MEMORY STICK / TRANSFER");

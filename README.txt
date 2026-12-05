@@ -1,3 +1,5 @@
+AKTUALIZACJA 0.7.0: wgrywanie save’ów z ZIP do PSP/SAVEDATA. Instrukcja: README.md.
+
 AKTUALIZACJA 0.6.0: obsługa aplikacji z ZIP na Androidzie i PSP.
 Aktualna instrukcja, limity i instalacja: README.md.
 Poniżej historyczna instrukcja wcześniejszych wersji.

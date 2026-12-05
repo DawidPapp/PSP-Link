@@ -18,7 +18,7 @@
 #include <strings.h>
 #include "update_format.h"
 
-PSP_MODULE_INFO("PSP Link", PSP_MODULE_USER, 1, 6);
+PSP_MODULE_INFO("PSP Link", PSP_MODULE_USER, 1, 7);
 PSP_MAIN_THREAD_ATTR(PSP_THREAD_ATTR_USER);
 PSP_MAIN_THREAD_STACK_SIZE_KB(128);
 PSP_HEAP_SIZE_KB(16384);
@@ -28,6 +28,7 @@ enum { PORT = 4646, LIMIT = 1024 * 1024, APP_LIMIT = 32 * 1024 * 1024, STRIDE = 
 #define ROOT "ms0:/PSP/GAME/PSPLink/Transfer/"
 #define PART ROOT ".incoming"
 #define GAME "ms0:/PSP/GAME/"
+#define SAVEDATA "ms0:/PSP/SAVEDATA/"
 #define WHITE 0xfff7fbffu
 #define MUTED 0xffc0b098u
 
@@ -312,12 +313,12 @@ static void serve(int fd)
         list_files(fd);
         return;
     }
-    if (!strcmp(cmd, "PKG")) {
+    if (!strcmp(cmd, "PKG") || !strcmp(cmd, "SAVE")) {
         if (!app_name(name) || size < 12 || size > PACKAGE_LIMIT) {
             reply(fd, "ERR Niepoprawny folder lub rozmiar pakietu\n");
             return;
         }
-        upload_package(fd, name, size);
+        upload_package(fd, name, size, !strcmp(cmd, "SAVE"));
         return;
     }
     if (!strcmp(cmd, "APP")) {

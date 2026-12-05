@@ -135,5 +135,26 @@ with tempfile.TemporaryDirectory() as temporary:
     assert not (root/'GAME/InterruptedLate').exists()
     rejected('123456 PKG HugeZip 134217729\n')
     rejected('000000 PKG DeniedZip 12\n')
+    save=(root/'save.pkg').read_bytes()
+    assert session(f'123456 SAVE ULES00001DATA {len(save)}\n',save)==b'OK\n'
+    assert not (root/'GAME/ULES00001DATA').exists()
+    assert (root/'SAVEDATA/ULES00001DATA/DATA.BIN').read_bytes()==b'hello assets'
+    assert (root/'SAVEDATA/ULES00001DATA/sub/extra.bin').read_bytes()==b'hello assets'
+    assert (root/'SAVEDATA/ULES00001DATA/PARAM.SFO').read_bytes()==b'\0PSF'+b'\0'*16
+    rejected(f'123456 SAVE ULES00001DATA {len(save)}\n')
+    assert (root/'SAVEDATA/ULES00001DATA/DATA.BIN').read_bytes()==b'hello assets'
+    for fault in ['noop','error','truncate','badheader']:
+        rejected(f'123456 SAVE SaveFault {len(save)}\n',save,fault=fault)
+        assert not (root/'SAVEDATA/SaveFault').exists()
+    for body in [package([('PARAM.SFO',b'bad',0)]),package([('DATA.BIN',b'x',0)]),
+                 package([('../escape',b'x',0)]),package([('PARAM.SFO',b'BAD!'+b'\0'*16,0)])]:
+        rejected(f'123456 SAVE SaveFault {len(body)}\n',body)
+        assert not (root/'SAVEDATA/SaveFault').exists()
+    for cut in [30,len(save)-1]:
+        rejected(f'123456 SAVE SaveFault {len(save)}\n',save[:cut],interrupt=True)
+        assert not (root/'SAVEDATA/SaveFault').exists()
+    rejected(f'000000 SAVE BadPin {len(save)}\n')
+    rejected(f'123456 SAVE ../Escape {len(save)}\n')
+    print('PASS: save ZIP -> SAVEDATA exact bytes/tree, existing save preserved, interrupted uploads cleaned, bad SFO/path/PIN/rename rejected.')
     print('PASS: Android ZIP package -> PSP receiver; exact tree/bytes; CRC, duplicate names, missing EBOOT, traversal, interrupted transfer, rename faults, no overwrite and recursive cleanup.')
     print('PASS: same-directory rename only; false success, truncation and bad header rejected; TXT regression; real PBP bytes; 32 MiB; bad header/offset/size/PIN/path; no overwrite; interrupted transfer cleanup.')

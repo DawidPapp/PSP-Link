@@ -59,7 +59,16 @@ public final class ZipPackage {
             if(e!=null && !e.isDirectory()) fail("Plik koliduje z folderem: "+parent);
         } else { addParents(tree,parent); tree.put(parent,null); }
     }
-    public static void pack(File input, File output) throws IOException {
+    public static String prepareSave(InputStream source, File output) throws IOException {
+        File input=File.createTempFile("psplink-save-", ".zip", output.getParentFile());
+        try { copyRaw(source,input); return pack(input,output,true); }
+        catch(IOException e) { output.delete(); throw e; }
+        finally { input.delete(); }
+    }
+    public static void pack(File input, File output) throws IOException { pack(input,output,false); }
+    private static String pack(File input, File output, boolean save) throws IOException {
+        String marker=save?"PARAM.SFO":"EBOOT.PBP";
+        String folder="";
         try(ZipFile zip=new ZipFile(input)) {
             ArrayList<ZipEntry> entries=new ArrayList<>();
             HashSet<String> seen=new HashSet<>();
@@ -75,12 +84,18 @@ public final class ZipPackage {
                     fail("Nieobsługiwana metoda kompresji ZIP.");
                 if(e.getSize()<0 || e.getSize()>AppPackage.LIMIT || (e.isDirectory() && e.getSize()!=0))
                     fail("Plik w ZIP przekracza 32 MiB lub ma błędny rozmiar.");
-                if(!e.isDirectory() && (p.equalsIgnoreCase("EBOOT.PBP") || key(p).endsWith("/eboot.pbp"))) {
+                if(!e.isDirectory() && (p.equalsIgnoreCase(marker) || key(p).endsWith("/"+key(marker)))) {
                     boots++; int slash=p.lastIndexOf('/'); base=slash<0?"":p.substring(0,slash+1);
                 }
                 entries.add(e);
             }
-            if(boots!=1) fail("ZIP musi zawierać dokładnie jeden EBOOT.PBP.");
+            if(boots!=1) fail("ZIP musi zawierać dokładnie jeden "+marker+".");
+            if(save) {
+                if(base.isEmpty()) fail("Spakuj oryginalny folder save’a, a nie same pliki. PARAM.SFO musi być w folderze.");
+                String root=base.substring(0,base.length()-1);
+                folder=root.substring(root.lastIndexOf('/')+1);
+                if(!AppPackage.validFolder(folder)) fail("Nieobsługiwana nazwa folderu save’a.");
+            }
             TreeMap<String,ZipEntry> tree=new TreeMap<>();
             for(ZipEntry e:entries) {
                 String p=e.getName();
@@ -88,7 +103,7 @@ public final class ZipPackage {
                 p=p.substring(base.length());
                 if(e.isDirectory() && p.endsWith("/")) p=p.substring(0,p.length()-1);
                 if(p.length()==0) continue;
-                if(p.equalsIgnoreCase("EBOOT.PBP")) p="EBOOT.PBP";
+                if(p.equalsIgnoreCase(marker)) p=marker;
                 if(!validPath(p)) fail("Niepoprawna ścieżka aplikacji.");
                 addParents(tree,p);
                 if(tree.containsKey(p) && tree.get(p)!=null) fail("Powtórzona ścieżka.");
@@ -125,9 +140,15 @@ public final class ZipPackage {
                         }
                     }
                     if(count!=e.getSize() || crc.getValue()!=e.getCrc()) fail("Uszkodzony ZIP (CRC lub rozmiar).");
-                    if(path.equals("EBOOT.PBP")) AppPackage.validate(header,count);
+                    if(path.equals(marker)) {
+                        if(save) {
+                            if(count<20 || header[0]!=0 || header[1]!='P' || header[2]!='S' || header[3]!='F')
+                                fail("Niepoprawny nagłówek PARAM.SFO.");
+                        } else AppPackage.validate(header,count);
+                    }
                 }
             }
+            return folder;
         } catch(IOException e) { output.delete(); throw e; }
     }
 }
