@@ -12,11 +12,13 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <zlib.h>
 #include <string.h>
 #include <strings.h>
 #include "update_format.h"
 
-PSP_MODULE_INFO("PSP Link", PSP_MODULE_USER, 1, 5);
+PSP_MODULE_INFO("PSP Link", PSP_MODULE_USER, 1, 6);
 PSP_MAIN_THREAD_ATTR(PSP_THREAD_ATTR_USER);
 PSP_MAIN_THREAD_STACK_SIZE_KB(128);
 PSP_HEAP_SIZE_KB(16384);
@@ -289,6 +291,8 @@ static void upload(int fd, const char *path, unsigned remaining, const char *app
     reply(fd, "OK\n");
 }
 
+#include "package.h"
+
 static void serve(int fd)
 {
     char line[96], code[7], cmd[5], name[41], extra;
@@ -306,6 +310,14 @@ static void serve(int fd)
     }
     if (!strcmp(cmd, "LIST") && !strcmp(name, "-") && size == 0) {
         list_files(fd);
+        return;
+    }
+    if (!strcmp(cmd, "PKG")) {
+        if (!app_name(name) || size < 12 || size > PACKAGE_LIMIT) {
+            reply(fd, "ERR Niepoprawny folder lub rozmiar pakietu\n");
+            return;
+        }
+        upload_package(fd, name, size);
         return;
     }
     if (!strcmp(cmd, "APP")) {

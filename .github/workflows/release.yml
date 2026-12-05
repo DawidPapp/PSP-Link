@@ -2,7 +2,7 @@ name: Build and release PSP Link
 on:
   push:
     branches: [main]
-    paths: ['psp/**', 'tools/**', 'tests/**', '.github/workflows/release.yml']
+    paths: ['psp/**', 'android/**', 'downloads/**', 'tools/**', 'tests/**', '.github/workflows/release.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -18,7 +18,7 @@ jobs:
       - name: Install build dependencies
         run: |
           apt-get update -qq
-          apt-get install -y --no-install-recommends ca-certificates curl git make gcc libc6-dev libssl-dev python3 python3-pil fonts-open-sans libmpc3 libmpfr6 libgmp10 libzstd1 zlib1g
+          apt-get install -y --no-install-recommends ca-certificates curl git make gcc libc6-dev libssl-dev zlib1g-dev openjdk-21-jdk-headless python3 python3-pil fonts-open-sans libmpc3 libmpfr6 libgmp10 libzstd1 zlib1g
       - uses: actions/checkout@v4
       - name: Download pinned PSPDEV
         shell: bash
@@ -41,7 +41,9 @@ jobs:
           ./test-format
           python3 tests/test_install.py
       - name: Prepare release assets
-        run: python3 tools/make_release.py
+        run: |
+          python3 tools/make_release.py
+          cp downloads/PSP-Link-0.6.0.apk release/PSP-Link.apk
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}

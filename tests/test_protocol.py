@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory() as temporary:
     (root / 'GAME').mkdir()
     (root / 'host.c').write_text(shim + functions +
         '\nint main(int argc,char **argv){if(argc!=2)return 2;serve(atoi(argv[1]));return 0;}\n')
-    subprocess.run(['cc', '-Wall', '-Wextra', '-Werror', str(root/'host.c'), '-o', str(root/'host')], check=True)
+    subprocess.run(['cc', '-Wall', '-Wextra', '-Werror', '-I'+str(project/'psp'), str(root/'host.c'), '-lz', '-o', str(root/'host')], check=True)
 
     def session(command, body=None, interrupt=False, fault=""):
         client, server = socket.socketpair()
@@ -31,7 +31,8 @@ with tempfile.TemporaryDirectory() as temporary:
         response = stream.readline()
         if body is not None and response == b'GO\n':
             if body:
-                client.sendall(body)
+                try: client.sendall(body)
+                except BrokenPipeError: pass
             if interrupt:
                 client.shutdown(socket.SHUT_WR)
             response = stream.readline()
@@ -92,4 +93,47 @@ with tempfile.TemporaryDirectory() as temporary:
     payload[:40] = pbp[:40]
     assert session(f'123456 APP Maximum {len(payload)}\n', payload) == b'OK\n'
     assert (root/'GAME/Maximum/EBOOT.PBP').stat().st_size == len(payload)
+    # Android ZIP -> actual PSP receiver, without Android or PSP mocks in the format.
+    subprocess.run(['java', 'com.sun.tools.javac.Main', '-d', str(root),
+        str(project/'android/src/pl/psplink/AppPackage.java'),
+        str(project/'android/src/pl/psplink/ZipPackage.java'),
+        str(project/'tests/ZipPackageTest.java'), str(project/'tests/AppPackageTest.java')], check=True)
+    subprocess.run(['java','-Djava.io.tmpdir='+str(root),'-cp',str(root),'AppPackageTest',str(project/'psp/EBOOT.PBP')],check=True)
+    subprocess.run(['java','-Djava.io.tmpdir='+str(root),'-cp',str(root),'ZipPackageTest',str(root),str(project/'psp/EBOOT.PBP')],check=True)
+    pkg=(root/'good.pkg').read_bytes()
+    assert session(f'123456 PKG ZipDemo {len(pkg)}\n',pkg)==b'OK\n'
+    assert (root/'GAME/ZipDemo/EBOOT.PBP').read_bytes()==pbp
+    assert (root/'GAME/ZipDemo/data/music/theme.bin').read_bytes()==b'hello assets'
+    assert (root/'GAME/ZipDemo/empty').is_dir()
+    assert (root/'GAME/ZipDemo/zero.txt').read_bytes()==b''
+    rejected(f'123456 PKG ZipDemo {len(pkg)}\n')
+    import zlib
+    def package(items):
+        result=b'PLPK0001'+struct.pack('>I',len(items))
+        for path,body,kind in items:
+            path=path.encode()
+            result+=struct.pack('>BH',kind,len(path))+path+struct.pack('>II',len(body),zlib.crc32(body))+body
+        return result
+    def bad_package(body, **kwargs):
+        rejected(f'123456 PKG InvalidZip {len(body)}\n',body,**kwargs)
+        assert not (root/'GAME/InvalidZip').exists()
+    for path in ['../Escape','/Escape','a\\b','a:b','a/../b','a//b','a.','PSPLINK.TMP']:
+        bad_package(package([(path,b'x',0)]))
+    for items in [[], [('x',b'x',0)], [('EBOOT.PBP',b'no',0)],
+                  [('EBOOT.PBP',pbp,0),('eboot.pbp',pbp,0)],
+                  [('EBOOT.PBP',pbp,0),('data/x',b'x',0)],
+                  [('EBOOT.PBP',pbp,0),('data',b'',1),('DATA',b'',1)],
+                  [('EBOOT.PBP',pbp,0),('data',b'',1),('data/x',b'x',0),('data',b'',0)]]:
+        bad_package(package(items))
+    changed=bytearray(pkg);changed[-1]^=1;bad_package(changed)
+    bad_package(pkg+b'trailing')
+    for fault in ['noop','error','truncate','badheader']:
+        bad_package(pkg,fault=fault)
+    rejected(f'123456 PKG InterruptedZip {len(pkg)}\n',pkg[:100],interrupt=True)
+    assert not (root/'GAME/InterruptedZip').exists()
+    rejected(f'123456 PKG InterruptedLate {len(pkg)}\n',pkg[:-1],interrupt=True)
+    assert not (root/'GAME/InterruptedLate').exists()
+    rejected('123456 PKG HugeZip 134217729\n')
+    rejected('000000 PKG DeniedZip 12\n')
+    print('PASS: Android ZIP package -> PSP receiver; exact tree/bytes; CRC, duplicate names, missing EBOOT, traversal, interrupted transfer, rename faults, no overwrite and recursive cleanup.')
     print('PASS: same-directory rename only; false success, truncation and bad header rejected; TXT regression; real PBP bytes; 32 MiB; bad header/offset/size/PIN/path; no overwrite; interrupted transfer cleanup.')

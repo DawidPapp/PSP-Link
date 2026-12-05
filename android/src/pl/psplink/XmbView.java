@@ -221,7 +221,7 @@ public final class XmbView extends FrameLayout {
             item(3, "Połącz i odczytaj pliki", "PSP i telefon w tej samej sieci Wi-Fi",
                  actions::refresh, true);
         } else if (category == 1) {
-            item(1, "Wgraj aplikację", "EBOOT.PBP → PSP/GAME · do 32 MiB", actions::install, true);
+            item(1, "Wgraj aplikację", "PBP lub ZIP → PSP/GAME", actions::install, true);
             item(4, "Wyślij plik", "Wybierz dokument .txt z telefonu", actions::upload, true);
             item(3, "Odśwież", "Wczytaj pliki tekstowe w folderze Transfer", actions::refresh, true);
             caption("MEMORY STICK / TRANSFER");
@@ -241,7 +241,7 @@ public final class XmbView extends FrameLayout {
                     item(2, history.get(i), null, null, false);
             }
             caption("WERSJA TESTOWA");
-            item(1, "Aplikacje PBP do 32 MiB", "PSP/GAME/Nazwa/EBOOT.PBP · jeden plik", null, false);
+            item(1, "Aplikacje PBP i ZIP", "ZIP: podfoldery i pliki · do 128 MiB", null, false);
             item(5, "Pliki .txt do 1 MiB", "Folder PSP/GAME/PSPLink/Transfer", null, false);
         }
     }

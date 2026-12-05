@@ -11,6 +11,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <zlib.h>
 #define ROOT "Transfer/"
 #define GAME "GAME/"
 #define PART ROOT ".incoming"
@@ -19,7 +21,8 @@ typedef int SceUID;
 typedef struct timeval SceNetInetTimeval;
 typedef struct { mode_t st_mode; off_t st_size; } SceIoStat;
 typedef struct {char d_name[256]; SceIoStat d_stat;} SceIoDirent;
-static DIR *directory;
+static DIR *directories[32];
+static char directory_paths[32][512];
 static bool running=true;
 static unsigned received, sent, wrong_pins;
 static char pin[]="123456";
@@ -52,19 +55,26 @@ static int sceIoRename(const char *from, const char *to) {
 #define sceNetInetSend send
 #define sceNetInetRecv recv
 #define FIO_S_ISREG S_ISREG
+#define FIO_S_ISDIR S_ISDIR
 static int sceIoGetstat(const char *p,SceIoStat *out) {
  struct stat s;
  if(stat(p,&s)<0) return -1;
  out->st_mode=s.st_mode; out->st_size=s.st_size; return 0;
 }
-static int sceIoDopen(const char *p) {directory=opendir(p);return directory?1:-1;}
+static int sceIoDopen(const char *p) {
+ for(int i=1;i<32;++i) if(!directories[i]) {
+  directories[i]=opendir(p); if(!directories[i]) return -1;
+  snprintf(directory_paths[i],512,"%s",p); return i;
+ }
+ return -1;
+}
 static int sceIoDread(int fd,SceIoDirent *out) {
- (void)fd; struct dirent *d=readdir(directory); if(!d)return 0;
+ struct dirent *d=readdir(directories[fd]); if(!d)return 0;
  snprintf(out->d_name,sizeof(out->d_name),"%s",d->d_name);
- char p[512]; snprintf(p,sizeof(p),ROOT "%s",d->d_name);
+ char p[1024]; snprintf(p,sizeof(p),"%s/%s",directory_paths[fd],d->d_name);
  return sceIoGetstat(p,&out->d_stat)<0?-1:1;
 }
-static int sceIoDclose(int fd) {(void)fd;return closedir(directory);}
+static int sceIoDclose(int fd) {int r=closedir(directories[fd]);directories[fd]=NULL;return r;}
 static uint32_t sceKernelGetSystemTimeLow(void) {
  struct timeval t;gettimeofday(&t,0);return (uint32_t)((uint64_t)t.tv_sec*1000000+t.tv_usec);
 }

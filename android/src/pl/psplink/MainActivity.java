@@ -165,14 +165,14 @@ public final class MainActivity extends Activity {
         }
         LinearLayout fields = fields();
         TextView info = new TextView(this);
-        info.setText("Wybierz pojedynczy EBOOT.PBP (do 32 MiB). Zapis w PSP/GAME/Nazwa/EBOOT.PBP. " +
-            "Aplikacja musi być zgodna z systemem PSP. Dodatkowe pliki i ZIP nie są jeszcze obsługiwane.");
+        info.setText("Wybierz EBOOT.PBP lub ZIP z jedną aplikacją i jej plikami. Zapis w PSP/GAME/Nazwa/. " +
+            "ZIP: do 128 MiB po rozpakowaniu, do 32 MiB na plik. Wymaga PSP Link 0.6.0. Zgodność homebrew z OFW zależy od aplikacji.");
         fields.addView(info);
         EditText name = field(fields, "Nazwa nowego folderu w PSP/GAME", appFolder,
             InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
             .setTitle("Wgraj aplikację na PSP").setView(fields)
-            .setNegativeButton("Anuluj", null).setPositiveButton("Wybierz EBOOT.PBP", null).create();
+            .setNegativeButton("Anuluj", null).setPositiveButton("Wybierz PBP lub ZIP", null).create();
         dialog.setOnShowListener(v -> dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
             .setOnClickListener(button -> {
                 String folder = name.getText().toString().trim();
@@ -192,14 +192,15 @@ public final class MainActivity extends Activity {
         final String folder = appFolder;
         if (!AppPackage.validFolder(folder)) return;
         setBusy(true);
-        xmb.setStatus("Sprawdzanie EBOOT.PBP…");
+        xmb.setStatus("Sprawdzanie PBP lub ZIP…");
         worker.execute(() -> {
             File temp = null;
             try {
-                temp = File.createTempFile("psplink-", ".pbp", getCacheDir());
+                temp = File.createTempFile("psplink-", ".package", getCacheDir());
+                final boolean zip;
                 try (InputStream source = getContentResolver().openInputStream(uri)) {
                     if (source == null) throw new IOException("Brak dostępu do pliku.");
-                    AppPackage.copy(source, temp);
+                    zip = ZipPackage.prepare(source, temp);
                 }
                 final File prepared = temp;
                 runOnUiThread(() -> {
@@ -207,7 +208,7 @@ public final class MainActivity extends Activity {
                     setBusy(false);
                     connect((in, out, code) -> {
                         long size = prepared.length();
-                        send(out, code + " APP " + folder + " " + size + "\n");
+                        send(out, code + (zip ? " PKG " : " APP ") + folder + " " + size + "\n");
                         expect(in, "GO");
                         try (InputStream source = new FileInputStream(prepared)) {
                             byte[] buffer = new byte[16384];
@@ -227,7 +228,7 @@ public final class MainActivity extends Activity {
                         }
                         expect(in, "OK");
                         transfer("Wgrano " + folder, "Zapisano PSP/GAME/" + folder +
-                            "/EBOOT.PBP. Zamknij PSP Link i otwórz Gra → Memory Stick.");
+                            "/. Zamknij PSP Link i otwórz Gra → Memory Stick.");
                     }, () -> prepared.delete());
                 });
             } catch (Exception error) {
@@ -301,7 +302,7 @@ public final class MainActivity extends Activity {
                 active = socket;
                 if (destroyed) return;
                 socket.connect(new InetSocketAddress(host, 4646), 5000);
-                socket.setSoTimeout(12000);
+                socket.setSoTimeout(120000);
                 action.run(new DataInputStream(new BufferedInputStream(socket.getInputStream())),
                            socket.getOutputStream(), code);
             } catch (Exception error) {

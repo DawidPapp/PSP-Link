@@ -11,19 +11,30 @@ Przesyłanie plików między PSP i Androidem przez Wi-Fi oraz eksperymentalne po
 3. Uruchom nową wersję w **Gra → Memory Stick**.
 4. Wybierz **Aktualizacje → Test HTTPS z GitHub**.
 
+## Instalowanie homebrew z ZIP (0.6.0)
+
+Zainstaluj zarówno nowy EBOOT na PSP, jak i `PSP-Link.apk` na Androidzie. W telefonie wybierz **Memory Stick → Wgraj aplikację**, wpisz nazwę **nowego** folderu i wybierz plik PBP lub ZIP. Po komunikacie sukcesu zamknij PSP Link i uruchom aplikację w **Gra → Memory Stick**.
+
+ZIP może zawierać `EBOOT.PBP` na wierzchu, `Nazwa/EBOOT.PBP` albo `PSP/GAME/Nazwa/EBOOT.PBP`. Telefon znajduje dokładnie jeden EBOOT i przesyła wszystkie pliki z jego folderu, zachowując podfoldery i puste katalogi. Materiały poza folderem aplikacji (np. README autora) nie są instalowane. Paczki z kilkoma aplikacjami trzeba rozdzielić. Pliki nie trafiają poza `PSP/GAME/Nazwa`; ZIP-y wymagające instalacji dodatkowych plików poza tym folderem nie są obsługiwane.
+
+- ZIP: metody Store i Deflate; bez hasła. Maks. 128 MiB dla ZIP-a i pakietu po rozpakowaniu wraz z metadanymi, 32 MiB na plik i 2048 pozycji (łącznie z folderami).
+- Ścieżki wewnętrzne: ASCII, do 192 znaków, do 64 na składnik, do 16 poziomów. Spacje wewnątrz nazw są obsługiwane. Nazwa folderu docelowego: 1–40 liter ASCII, cyfr, `_` lub `-`.
+- ZIP jest sprawdzany na telefonie, a dane przesyłane strumieniowo. Telefon potrzebuje miejsca w pamięci podręcznej na ZIP oraz jego rozpakowaną zawartość.
+- PSP sprawdza CRC32 i odczytuje każdy zapisany plik. `EBOOT.PBP` otrzymuje docelową nazwę dopiero po odebraniu całości. Istniejące foldery nie są nadpisywane.
+- Po błędzie lub zerwaniu połączenia nowy folder jest usuwany. Po wyłączeniu zasilania może zostać niepełny folder — usuń go przez USB lub wybierz inną nazwę. Nie ma wznawiania transferów.
+- Samo wgranie nie zmienia zgodności aplikacji z OFW/CFW. Poprawny nagłówek PBP i CRC nie są podpisem autora ani testem uruchomienia gry.
+
+APK 0.6.0 jest podpisane nowym kluczem (poprzedni klucz nie był zapisany w repozytorium). Jeśli Android odrzuci aktualizację, odinstaluj starą aplikację i zainstaluj nową; zapisany adres połączenia będzie trzeba wpisać ponownie. Nie usuwa to plików z PSP. Wymagany Android 6.0 lub nowszy, tak jak w poprzednim APK.
+
 ## Repozytorium wbudowane
 
-Wersja **0.5.0** ma fabrycznie ustawione **DawidPapp/PSP-Link**. Wybierz **Aktualizacje → Sprawdź aktualizacje**; nie trzeba przesyłać `repozytorium.txt`. Starszy plik konfiguracyjny jest ignorowany.
-
-Numer wcześniejszego testowego wydania 0.5.1 został skorygowany na 0.5.0 na prośbę autora repozytorium. Zmieniony EBOOT trzeba wgrać ręcznie przez Androida lub USB — aktualizator nie instaluje niższych wersji.
-
-Gdy pojawi się wydanie nowsze od 0.5.0, po wykryciu naciśnij X, aby je pobrać. Nowy EBOOT jest zapisywany obok dotychczasowej instalacji, bez zmiany firmware PSP.
+Fabryczne repozytorium: **DawidPapp/PSP-Link**. Wybierz **Aktualizacje → Sprawdź aktualizacje**; `repozytorium.txt` nie jest potrzebne. Aktualizator PSP pobiera tylko EBOOT; APK aktualizuj oddzielnie. Po aktualizacji PSP Link trzeba zamknąć starą wersję i uruchomić nową z menu konsoli.
 
 ## Funkcje
 
 - Menu inspirowane wersją Androidową, dostosowane do ekranu 480×272.
 - Systemowe okno wyboru zapisanej sieci Wi-Fi.
-- Przesyłanie plików TXT do 1 MiB i pojedynczych aplikacji PBP do 32 MiB.
+- Przesyłanie TXT do 1 MiB, pojedynczych PBP do 32 MiB oraz aplikacji z ZIP z dodatkowymi plikami.
 - GitHub HTTPS z kontrolą certyfikatu i nazwy hosta; sprawdzanie rozmiaru, PBP i SHA-256 aktualizacji.
 - Brak nadpisywania istniejących folderów aplikacji.
 
@@ -43,7 +54,7 @@ python3 tools/make_release.py
 
 `psp/ui/cacert.pem` zawiera publiczne certyfikaty CA z curl.se; nie zawiera kluczy prywatnych. Generator osadza je i czcionkę w EBOOT, aby nie wymagał dodatkowych plików.
 
-Workflow buduje PSP, uruchamia testy i publikuje `EBOOT.PBP` wraz z `psplink-update.txt`. Przed kolejnym wydaniem zwiększ `CURRENT_VERSION` w `psp/update_format.h`. Opublikowane wersje nie są nadpisywane.
+Workflow buduje PSP, uruchamia testy (również Java ZIP → odbiornik PSP na komputerze) i publikuje `EBOOT.PBP`, `psplink-update.txt` oraz przygotowane wcześniej APK z `downloads/`. APK 0.6.0 zbudowano lokalnie z tych źródeł za pomocą Android SDK Platform 35 i Build Tools 35.0.0, Java 21. Przed kolejnym wydaniem zwiększ `CURRENT_VERSION` w `psp/update_format.h`. Opublikowane wersje nie są nadpisywane.
 
 ## Testy
 
@@ -58,3 +69,7 @@ python3 tests/test_install.py
 Testy instalacji używają symulowanego pobierania i API PSP. Testy na fizycznym PSP pozostają konieczne.
 
 Pełna instrukcja: [README.txt](README.txt). Licencje zależności: [licenses](licenses/).
+
+## Budowanie Androida
+
+Ustaw `ANDROID_PLATFORM` (folder zawierający android.jar) i `ANDROID_BUILD_TOOLS`, dodaj Java do PATH, a następnie uruchom `bash android/build.sh`. Skrypt wymaga prywatnego `android/test-key.jks`, alias `test`; klucza nie publikujemy. Można wskazać inny klucz przez `ANDROID_KEYSTORE`, `ANDROID_KEY_ALIAS`, `ANDROID_STORE_PASS` i `ANDROID_KEY_PASS` (argumenty hasła w formacie apksigner, np. `env:NAZWA_ZMIENNEJ`). Wynik: `android/PSP-Link-Test.apk`. Do aktualizacji istniejącego APK potrzebny jest ten sam klucz podpisu.

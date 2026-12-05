@@ -1,3 +1,7 @@
+AKTUALIZACJA 0.6.0: obsługa aplikacji z ZIP na Androidzie i PSP.
+Aktualna instrukcja, limity i instalacja: README.md.
+Poniżej historyczna instrukcja wcześniejszych wersji.
+
 PSP LINK 0.5.0 — ODTWORZONY INTERFEJS + AKTUALIZACJE HTTPS
 
 Instalacja teraz, bez repozytorium
