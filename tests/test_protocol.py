@@ -19,11 +19,11 @@ with tempfile.TemporaryDirectory() as temporary:
         '\nint main(int argc,char **argv){if(argc!=2)return 2;serve(atoi(argv[1]));return 0;}\n')
     subprocess.run(['cc', '-Wall', '-Wextra', '-Werror', '-I'+str(project/'psp'), str(root/'host.c'), '-lz', '-o', str(root/'host')], check=True)
 
-    def session(command, body=None, interrupt=False, fault=""):
+    def session(command, body=None, interrupt=False, fault="", write_fault=False):
         client, server = socket.socketpair()
         proc = subprocess.Popen([str(root/'host'), str(server.fileno())],
                                 pass_fds=[server.fileno()], cwd=root,
-                                env={**os.environ, "LINK_RENAME_FAULT": fault})
+                                env={**os.environ, "LINK_RENAME_FAULT": fault, **({"LINK_WRITE_FAULT":"1"} if write_fault else {})})
         server.close()
         client.settimeout(5)
         stream = client.makefile('rb')
@@ -35,6 +35,9 @@ with tempfile.TemporaryDirectory() as temporary:
                 except BrokenPipeError: pass
             if interrupt:
                 client.shutdown(socket.SHUT_WR)
+            response = stream.readline()
+        while response.startswith(b'CHECK '):
+            assert 0 <= int(response.split()[1]) <= 100
             response = stream.readline()
         if command.split()[1] == 'GET' and response.startswith(b'OK '):
             response += stream.read(int(response.split()[1]))
@@ -97,6 +100,7 @@ with tempfile.TemporaryDirectory() as temporary:
     subprocess.run(['java', 'com.sun.tools.javac.Main', '-d', str(root),
         str(project/'android/src/pl/psplink/AppPackage.java'),
         str(project/'android/src/pl/psplink/ZipPackage.java'),
+        str(project/'android/src/pl/psplink/IsoImage.java'),str(project/'tests/IsoImageTest.java'),
         str(project/'tests/ZipPackageTest.java'), str(project/'tests/AppPackageTest.java')], check=True)
     subprocess.run(['java','-Djava.io.tmpdir='+str(root),'-cp',str(root),'AppPackageTest',str(project/'psp/EBOOT.PBP')],check=True)
     subprocess.run(['java','-Djava.io.tmpdir='+str(root),'-cp',str(root),'ZipPackageTest',str(root),str(project/'psp/EBOOT.PBP')],check=True)
@@ -155,6 +159,40 @@ with tempfile.TemporaryDirectory() as temporary:
         assert not (root/'SAVEDATA/SaveFault').exists()
     rejected(f'000000 SAVE BadPin {len(save)}\n')
     rejected(f'123456 SAVE ../Escape {len(save)}\n')
+    # Synthetic sector-aligned image with an ISO9660 primary volume descriptor.
+    iso=bytearray(64*1024*1024)
+    iso[32768:32775]=b'\x01CD001\x01'
+    (root/'fixture.iso').write_bytes(iso)
+    (root/'prefix.iso').write_bytes(iso[:65536])
+    subprocess.run(['java','-Djava.io.tmpdir='+str(root),'-cp',str(root),'IsoImageTest',
+        str(root/'fixture.iso'),str(root/'staged.iso'),str(root/'prefix.iso')],check=True)
+    payload=struct.pack('>I',zlib.crc32(iso))+iso
+    assert session(f'123456 ISO Game {len(iso)}\n',payload)==b'OK\n'
+    assert (root/'ISO/Game.iso').read_bytes()==iso
+    rejected(f'123456 ISO Game {len(iso)}\n')
+    assert (root/'ISO/Game.iso').read_bytes()==iso
+    small=iso[:65536];body=struct.pack('>I',zlib.crc32(small))+small
+    for fault in ['noop','error','truncate','badheader']:
+        rejected(f'123456 ISO BrokenIso {len(small)}\n',body,fault=fault)
+        assert not (root/'ISO/BrokenIso.iso').exists()
+        assert not (root/'ISO/.BrokenIso.part').exists()
+    rejected(f'123456 ISO BrokenIso {len(small)}\n',body,write_fault=True)
+    for cut in [2,100,len(body)-1]:
+        rejected(f'123456 ISO BrokenIso {len(small)}\n',body[:cut],interrupt=True)
+        assert not (root/'ISO/.BrokenIso.part').exists()
+    rejected(f'123456 ISO BadCrc {len(small)}\n',b'BAD!'+small)
+    invalid=bytearray(small);invalid[32768]=0
+    rejected(f'123456 ISO BadHeader {len(invalid)}\n',struct.pack('>I',zlib.crc32(invalid))+invalid)
+    for n in [0,32768,65535,2147483648,4294967296+65536,-1]:
+        rejected(f'123456 ISO Size {n}\n')
+    for name in ['../Escape','/Escape','a.iso','a/b','a\\b','x'*41]:
+        rejected(f'123456 ISO {name} 65536\n')
+    rejected('000000 ISO Denied 65536\n')
+    (root/'ISO/.Stale.part').write_bytes(b'preserve')
+    rejected('123456 ISO Stale 65536\n')
+    assert (root/'ISO/.Stale.part').read_bytes()==b'preserve'
+    assert not (root/'GAME/Game').exists()
+    print('PASS: 64 MiB ISO streaming and readback CRC, no overwrite, stale partial preservation, bad CRC/header, interrupted write, disk failure, rename faults, size overflow/path/PIN rejection.')
     print('PASS: save ZIP -> SAVEDATA exact bytes/tree, existing save preserved, interrupted uploads cleaned, bad SFO/path/PIN/rename rejected.')
     print('PASS: Android ZIP package -> PSP receiver; exact tree/bytes; CRC, duplicate names, missing EBOOT, traversal, interrupted transfer, rename faults, no overwrite and recursive cleanup.')
     print('PASS: same-directory rename only; false success, truncation and bad header rejected; TXT regression; real PBP bytes; 32 MiB; bad header/offset/size/PIN/path; no overwrite; interrupted transfer cleanup.')

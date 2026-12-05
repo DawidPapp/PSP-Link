@@ -15,11 +15,11 @@ import java.util.ArrayList;
 import java.util.concurrent.*;
 
 public final class MainActivity extends Activity {
-    private static final int LIMIT = 1024 * 1024, PICK = 1, SAVE = 2, PICK_APP = 3, PICK_SAVE = 4;
+    private static final int LIMIT = 1024 * 1024, PICK = 1, SAVE = 2, PICK_APP = 3, PICK_SAVE = 4, PICK_ISO = 5;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private XmbView xmb;
     private String address = "", pin = "", uploadName = "test.txt", pendingDownload;
-    private String appFolder = "MojaAplikacja";
+    private String appFolder = "MojaAplikacja", isoName = "MojaGra";
     private boolean busy;
     private volatile boolean destroyed;
     private volatile Socket active;
@@ -34,6 +34,7 @@ public final class MainActivity extends Activity {
             pin = state.getString("pin", "");
             uploadName = state.getString("uploadName", "test.txt");
             appFolder = state.getString("appFolder", "MojaAplikacja");
+            isoName = state.getString("isoName", "MojaGra");
         }
         xmb = new XmbView(this, new XmbView.Actions() {
             public void configure() { connectionDialog(); }
@@ -41,6 +42,7 @@ public final class MainActivity extends Activity {
             public void upload() { uploadDialog(); }
             public void install() { appDialog(); }
             public void uploadSave() { saveDialog(); }
+            public void uploadIso() { isoDialog(); }
             public void download(String name) {
                 if (busy) return;
                 pendingDownload = name;
@@ -58,6 +60,7 @@ public final class MainActivity extends Activity {
         state.putString("pin", pin);
         state.putString("uploadName", uploadName);
         state.putString("appFolder", appFolder);
+        state.putString("isoName", isoName);
         state.putInt("category", xmb.category());
     }
 
@@ -198,22 +201,56 @@ public final class MainActivity extends Activity {
             .setPositiveButton("Wybierz ZIP", (dialog, which) -> picker(Intent.ACTION_OPEN_DOCUMENT, PICK_SAVE, null)).show();
     }
 
-    private void uploadApp(Uri uri, boolean save) {
+    private void isoDialog() {
         if (busy) return;
-        final String chosenFolder = appFolder;
-        if (!save && !AppPackage.validFolder(chosenFolder)) return;
+        if (!validHost(address) || !pin.matches("\\d{6}")) { connectionDialog(); return; }
+        LinearLayout fields=fields();
+        TextView info=new TextView(this);
+        info.setText("Surowy plik ISO → ISO/Nazwa.iso na karcie. Do uruchomienia gry potrzebny jest aktywny ARK/CFW. " +
+            "Limit: 2 GiB minus 2 KiB. Telefon potrzebuje miejsca na tymczasową kopię ISO. " +
+            "Bez nadpisywania i bez wznawiania transferów. Wymaga PSP Link 0.8.0.");
+        fields.addView(info);
+        EditText name=field(fields,"Nazwa ISO na PSP (bez .iso)",isoName,
+            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
+            .setTitle("Wgraj ISO").setView(fields).setNegativeButton("Anuluj",null)
+            .setPositiveButton("Wybierz ISO",null).create();
+        dialog.setOnShowListener(v -> dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+            String value=name.getText().toString().trim();
+            if(!IsoImage.validName(value)) { name.setError("1–40 znaków: litery ASCII, cyfry, _ lub -.");return; }
+            isoName=value;dialog.dismiss();picker(Intent.ACTION_OPEN_DOCUMENT,PICK_ISO,null);
+        }));
+        dialog.show();
+    }
+
+    private void uploadApp(Uri uri, int kind) {
+        final boolean save = kind == PICK_SAVE, iso = kind == PICK_ISO;
+        if (busy) return;
+        final String chosenFolder = iso ? isoName : appFolder;
+        if (!save && !(iso ? IsoImage.validName(chosenFolder) : AppPackage.validFolder(chosenFolder))) return;
         setBusy(true);
-        xmb.setStatus(save ? "Sprawdzanie ZIP-a z save’em…" : "Sprawdzanie PBP lub ZIP…");
+        xmb.setStatus(iso ? "Przygotowywanie ISO…" : save ? "Sprawdzanie ZIP-a z save’em…" : "Sprawdzanie PBP lub ZIP…");
         worker.execute(() -> {
             File temp = null;
             try {
                 temp = File.createTempFile("psplink-", ".package", getCacheDir());
                 final boolean zip;
                 final String folder;
+                final long isoCrc;
                 try (InputStream source = getContentResolver().openInputStream(uri)) {
                     if (source == null) throw new IOException("Brak dostępu do pliku.");
-                    if (save) { folder = ZipPackage.prepareSave(source, temp); zip = true; }
-                    else { folder = chosenFolder; zip = ZipPackage.prepare(source, temp); }
+                    if (iso) {
+                        folder = chosenFolder; zip = false;
+                        final long[] last = {0};
+                        isoCrc = IsoImage.prepare(source, temp, bytes -> {
+                            long now = android.os.SystemClock.uptimeMillis();
+                            if (now-last[0] > 500) { message("Przygotowywanie ISO: " + bytes/1048576 + " MiB"); last[0]=now; }
+                        });
+                    } else {
+                        isoCrc = 0;
+                        if (save) { folder = ZipPackage.prepareSave(source, temp); zip = true; }
+                        else { folder = chosenFolder; zip = ZipPackage.prepare(source, temp); }
+                    }
                 }
                 final File prepared = temp;
                 runOnUiThread(() -> {
@@ -221,8 +258,9 @@ public final class MainActivity extends Activity {
                     setBusy(false);
                     connect((in, out, code) -> {
                         long size = prepared.length();
-                        send(out, code + (save ? " SAVE " : zip ? " PKG " : " APP ") + folder + " " + size + "\n");
+                        send(out, code + (iso ? " ISO " : save ? " SAVE " : zip ? " PKG " : " APP ") + folder + " " + size + "\n");
                         expect(in, "GO");
+                        if (iso) new DataOutputStream(out).writeInt((int)isoCrc);
                         try (InputStream source = new FileInputStream(prepared)) {
                             byte[] buffer = new byte[16384];
                             long count = 0, last = 0;
@@ -239,8 +277,18 @@ public final class MainActivity extends Activity {
                             }
                             out.flush();
                         }
-                        expect(in, "OK");
-                        transfer("Wgrano " + folder, save ? "Zapisano PSP/SAVEDATA/" + folder +
+                        if (iso) {
+                            message("PSP sprawdza zapisane ISO…");
+                            for (;;) {
+                                String response=line(in);
+                                if(response.equals("OK")) break;
+                                if(!response.matches("CHECK [0-9]{1,3}") || Integer.parseInt(response.substring(6))>100)
+                                    throw new IOException(response);
+                                message("Sprawdzanie ISO na PSP: "+response.substring(6)+"%");
+                            }
+                        } else expect(in, "OK");
+                        transfer("Wgrano " + folder, iso ? "Zapisano ISO/" + folder +
+                            ".iso. Zamknij PSP Link. Z aktywnym ARK/CFW otwórz Gra → Memory Stick." : save ? "Zapisano PSP/SAVEDATA/" + folder +
                             "/. Zapis znajdziesz w Narzędziu zapisanych danych na PSP." : "Zapisano PSP/GAME/" + folder +
                             "/. Zamknij PSP Link i otwórz Gra → Memory Stick.");
                     }, () -> prepared.delete());
@@ -389,8 +437,8 @@ public final class MainActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
-        if (request == PICK_APP || request == PICK_SAVE) {
-            uploadApp(uri, request == PICK_SAVE);
+        if (request == PICK_APP || request == PICK_SAVE || request == PICK_ISO) {
+            uploadApp(uri, request);
         } else if (request == PICK) {
             String name = uploadName;
             if (!validName(name)) {

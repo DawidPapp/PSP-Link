@@ -43,7 +43,7 @@ jobs:
       - name: Prepare release assets
         run: |
           python3 tools/make_release.py
-          cp downloads/PSP-Link-0.7.0.apk release/PSP-Link.apk
+          cp downloads/PSP-Link-0.8.0.apk release/PSP-Link.apk
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}

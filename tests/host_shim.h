@@ -15,6 +15,7 @@
 #include <zlib.h>
 #define ROOT "Transfer/"
 #define GAME "GAME/"
+#define ISO_DIR "ISO/"
 #define SAVEDATA "SAVEDATA/"
 #define PART ROOT ".incoming"
 enum {LIMIT=1024*1024, APP_LIMIT=32*1024*1024};
@@ -31,9 +32,13 @@ static char pin[]="123456";
 #define PSP_O_WRONLY O_WRONLY
 #define PSP_O_CREAT O_CREAT
 #define PSP_O_TRUNC O_TRUNC
+#define PSP_O_EXCL O_EXCL
 #define sceIoOpen open
 #define sceIoRead read
-#define sceIoWrite write
+static int sceIoWrite(int fd, const void *b, size_t n) {
+ if(getenv("LINK_WRITE_FAULT")) return -1;
+ return (int)write(fd,b,n);
+}
 #define sceIoClose close
 static int sceIoRename(const char *from, const char *to) {
  const char *a=strrchr(from,'/'), *b=strrchr(to,'/');

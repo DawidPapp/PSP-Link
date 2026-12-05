@@ -18,7 +18,7 @@
 #include <strings.h>
 #include "update_format.h"
 
-PSP_MODULE_INFO("PSP Link", PSP_MODULE_USER, 1, 7);
+PSP_MODULE_INFO("PSP Link", PSP_MODULE_USER, 1, 8);
 PSP_MAIN_THREAD_ATTR(PSP_THREAD_ATTR_USER);
 PSP_MAIN_THREAD_STACK_SIZE_KB(128);
 PSP_HEAP_SIZE_KB(16384);
@@ -293,17 +293,21 @@ static void upload(int fd, const char *path, unsigned remaining, const char *app
 }
 
 #include "package.h"
+#include "iso.h"
 
 static void serve(int fd)
 {
-    char line[96], code[7], cmd[5], name[41], extra;
+    char line[96], code[7], cmd[5], name[41], size_text[11], extra;
     unsigned size;
     if (!request_line(fd, line, sizeof(line))) return;
-    if (sscanf(line, "%6[0-9] %4[A-Z] %40s %u %c",
-               code, cmd, name, &size, &extra) != 4) {
+    if (sscanf(line, "%6[0-9] %4[A-Z] %40s %10[0-9] %c",
+               code, cmd, name, size_text, &extra) != 4) {
         reply(fd, "ERR Niepoprawne polecenie\n");
         return;
     }
+    unsigned long long parsed_size = strtoull(size_text, NULL, 10);
+    if (parsed_size > UINT32_MAX) { reply(fd, "ERR Niepoprawny rozmiar\n"); return; }
+    size = (unsigned)parsed_size;
     if (wrong_pins >= 5 || strcmp(code, pin)) {
         if (wrong_pins < 5) ++wrong_pins;
         reply(fd, "ERR PIN lub blokada sesji\n");
@@ -320,6 +324,12 @@ static void serve(int fd)
         }
         upload_package(fd, name, size, !strcmp(cmd, "SAVE"));
         return;
+    }
+    if (!strcmp(cmd, "ISO")) {
+        if (!iso_name(name) || !iso_size(size)) {
+            reply(fd, "ERR Niepoprawna nazwa lub rozmiar ISO\n");return;
+        }
+        upload_iso(fd,name,size);return;
     }
     if (!strcmp(cmd, "APP")) {
         if (!app_name(name) || size < 40 || size > APP_LIMIT) {
@@ -551,7 +561,7 @@ int main(void)
         if ((pressed & PSP_CTRL_CROSS) && net) {
             if (category==0 && row==1) { if(server>=0)disconnect();else connect_wifi(); }
             else if(category==0) status=server>=0?"Wpisz IP i PIN w aplikacji Android.":"Najpierw wybierz Połącz z Wi-Fi.";
-            else if(category==1) status=row==0?"Na telefonie wybierz: Wgraj aplikację.":"Na telefonie wybierz: Wyślij plik.";
+            else if(category==1) status=row==0?"Na telefonie wybierz aplikację, ISO lub save.":"Na telefonie wybierz: Wyślij plik.";
             else if(category==3) run_update(row);
         }
         process_client();

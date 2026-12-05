@@ -11,6 +11,6 @@ PSP_EBOOT_TITLE = PSP Link $(shell sed -n 's/^\#define CURRENT_VERSION "\([^"]*\
 PSPSDK := $(shell psp-config --pspsdk-path)
 include $(PSPSDK)/lib/build.mak
 
-main.o: ui/menu.h ui/font.h ui/ca.h update_format.h updater.h package.h
+main.o: ui/menu.h ui/font.h ui/ca.h update_format.h updater.h package.h iso.h
 
 PARAM.SFO: update_format.h

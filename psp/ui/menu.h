@@ -31,7 +31,7 @@ pixels=(volatile uint32_t*)((uintptr_t)front|0x40000000u);
  const char*tabs[]={"Połączenie","Memory Stick","Transfery","Aktualizacje"};for(int i=0;i<4;++i){int cx=78+i*108;alpha[i]+=((i==category?1:.48f)-alpha[i])*.25f;icon(i,cx-13,47,alpha[i]*255);text_at(cx-width(tabs[i],11)/2,81,11,white,alpha[i]*255,tabs[i]);}
  int x=24+(int)shift;
  if(category==0){if(server>=0)snprintf(info,sizeof(info),"IP %s   PIN %s",ip,pin);else strcpy(info,"Adres IP i PIN pojawią się po połączeniu");item(x,110,0,"Dane połączenia",info,row==0);item(x,166,3,server>=0?"Rozłącz":"Połącz z Wi-Fi",server>=0?"Zakończ sesję z telefonem":"Wybierz sieć w systemowym oknie PSP",row==1);}
- else if(category==1){item(x,110,1,"Wgraj aplikację","PBP / ZIP do GAME · zapisy do SAVEDATA",row==0);item(x,166,4,"Wyślij plik","Pliki .txt do 1 MiB · folder Transfer",row==1);}
+ else if(category==1){item(x,110,1,"Instalacja i zapisy","PBP / ZIP / ISO / save z telefonu",row==0);item(x,166,4,"Wyślij plik","Pliki .txt do 1 MiB · folder Transfer",row==1);}
  else if(category==2){snprintf(info,sizeof(info),"Odebrano: %u",received);item(x,110,2,info,"Pliki zapisane na Memory Stick",false);snprintf(info,sizeof(info),"Wysłano: %u",sent);item(x,166,2,info,"Pliki pobrane na telefon",false);}
  else {item(x,110,3,update_title,update_detail,row==0);item(x,166,0,"Test HTTPS z GitHub","Bez repozytorium · bez pobierania aktualizacji",row==1);}
  text_at(24,232,11,soft,255,status);text_at(24,253,11,soft,200,"Krzyżak: kategorie i opcje    X Wybierz    O Wyjdź");sceDisplaySetFrameBuf(front,STRIDE,PSP_DISPLAY_PIXEL_FORMAT_8888,PSP_DISPLAY_SETBUF_NEXTFRAME);sceDisplayWaitVblankStart();}

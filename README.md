@@ -11,6 +11,18 @@ Przesyłanie plików między PSP i Androidem przez Wi-Fi oraz eksperymentalne po
 3. Uruchom nową wersję w **Gra → Memory Stick**.
 4. Wybierz **Aktualizacje → Test HTTPS z GitHub**.
 
+## Wgrywanie ISO (0.8.0)
+
+Zaktualizuj PSP Link na PSP i Androidzie. W telefonie wybierz **Memory Stick → Wgraj ISO**, podaj nazwę bez rozszerzenia i wybierz **surowy plik `.iso`**. Zapis zostanie umieszczony w `ms0:/ISO/Nazwa.iso`. Uruchamianie gry wymaga aktywnego ARK/CFW; samo przesłanie nie umożliwi uruchamiania ISO w OFW. Ta opcja nie instaluje ani nie zmienia firmware.
+
+- Limit: **2 GiB minus 2 KiB** (2147481600 bajtów). Nazwa: 1–40 liter ASCII, cyfr, `_` lub `-`; rozszerzenie `.iso` dodawane automatycznie. ZIP, CSO i obrazy UMD Video nie są celem tej funkcji.
+- Telefon tworzy tymczasową kopię pliku, potrzebuje więc dodatkowego wolnego miejsca o rozmiarze ISO. Dane są przesyłane strumieniowo w małych buforach; cały obraz nie trafia do RAM-u.
+- Po wysłaniu telefon pokazuje **Sprawdzanie ISO na PSP**. Poczekaj na końcowy sukces: PSP odczytuje cały plik i porównuje CRC32 z kopią na telefonie. Transfer przez PSP Wi-Fi może długo trwać. Sprawdzanie nagłówka ISO9660 i CRC służy wykrywaniu błędów; nie jest testem zgodności gry ani podpisem autora.
+- Istniejące ISO nie są nadpisywane. Po błędzie nowy plik jest usuwany. Po wyłączeniu zasilania może zostać `ISO/.Nazwa.part` — usuń go przez USB lub użyj innej nazwy. Nie ma wznawiania transferu.
+- Po sukcesie zamknij PSP Link i uruchom grę w **Gra → Memory Stick**, z aktywnym ARK/CFW. APK używa tego samego podpisu co 0.6.0 i 0.7.0.
+
+Testy komputerowe obejmują syntetyczny obraz 64 MiB, CRC i pełny odczyt, granice rozmiaru, złe nagłówki, zerwanie połączenia, błąd zapisu, wadliwe rename oraz ochronę istniejących plików. Nie zastępują próby z grą na fizycznym PSP; pełny transfer obrazu bliskiego limitowi 2 GiB nie był testowany na konsoli.
+
 ## Wgrywanie save’ów (0.7.0)
 
 Zaktualizuj EBOOT na PSP i APK na Androidzie. W telefonie wybierz **Memory Stick → Wgraj save → Wybierz ZIP**. APK używa tego samego klucza co 0.6.0, więc można je zaktualizować bez odinstalowania.
@@ -64,7 +76,7 @@ python3 tools/make_release.py
 
 `psp/ui/cacert.pem` zawiera publiczne certyfikaty CA z curl.se; nie zawiera kluczy prywatnych. Generator osadza je i czcionkę w EBOOT, aby nie wymagał dodatkowych plików.
 
-Workflow buduje PSP, uruchamia testy (również Java ZIP → odbiornik PSP na komputerze) i publikuje `EBOOT.PBP`, `psplink-update.txt` oraz przygotowane wcześniej APK z `downloads/`. APK 0.7.0 zbudowano lokalnie z tych źródeł za pomocą Android SDK Platform 35 i Build Tools 35.0.0, Java 21. Przed kolejnym wydaniem zwiększ `CURRENT_VERSION` w `psp/update_format.h`. Opublikowane wersje nie są nadpisywane.
+Workflow buduje PSP, uruchamia testy (również Java ZIP → odbiornik PSP na komputerze) i publikuje `EBOOT.PBP`, `psplink-update.txt` oraz przygotowane wcześniej APK z `downloads/`. APK 0.8.0 zbudowano lokalnie z tych źródeł za pomocą Android SDK Platform 35 i Build Tools 35.0.0, Java 21. Przed kolejnym wydaniem zwiększ `CURRENT_VERSION` w `psp/update_format.h`. Opublikowane wersje nie są nadpisywane.
 
 ## Testy
 
